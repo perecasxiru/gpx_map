@@ -248,7 +248,31 @@ function downloadGPX(map, routes) {
                 '<button type="button" class="download-gpx-btn" title="Descarrega el GPX original">⬇️</button>' +
                 '<button type="button" class="share-gpx-btn" title="Comparteix l\'enllaç a aquesta ruta">🔗</button>');
         }
+        syncWikilocLink(summary);
     };
+    // Link to the track's Wikiloc page (from the GPX metadata), only for tracks that have one.
+    // Only touches the DOM when something changes, so the observer below doesn't loop.
+    const syncWikilocLink = summary => {
+        const route = routes.getSelection();
+        const url = summary.children.length && route && route.isSelected() && route.options.meta && route.options.meta.wikiloc;
+        let link = summary.querySelector('.wikiloc-btn');
+        if (!url) {
+            if (link) link.remove();
+            return;
+        }
+        if (!link) {
+            const share = summary.querySelector('.share-gpx-btn');
+            if (!share) return;
+            share.insertAdjacentHTML('afterend',
+                '<a class="wikiloc-btn" target="_blank" rel="noopener" title="Obre la ruta a Wikiloc">' +
+                '<img src="https://sc.wklcdn.com/wikiloc/assets/styles/images/logo/wikiloc_logo.svg?v=3.0" alt="Wikiloc"></a>');
+            link = summary.querySelector('.wikiloc-btn');
+        }
+        if (link.getAttribute('href') !== url) link.setAttribute('href', url);
+    };
+    // A new selection doesn't always re-render the summary, so re-check on every change.
+    routes.on('selection_changed', () =>
+        document.querySelectorAll('#elevation-div .elevation-summary').forEach(syncWikilocLink));
     const root = document.getElementById('elevation-div') || document.body;
     new MutationObserver(() => root.querySelectorAll('.elevation-summary').forEach(decorate))
         .observe(root, { childList: true, subtree: true });

@@ -1,7 +1,7 @@
 """Build tracks_data.json: one compact file with every track, for fast map loading.
 
 For each GPX listed in tracks_info.js it stores:
-  file, name, date, tags, km, gain, loss, max_ele, min_ele,
+  file, name, date, tags, km, gain, loss, max_ele, min_ele, wikiloc (trail URL or null),
   lines: simplified [lon, lat, ele] coordinates (one list per GPX <trk>/<rte>).
 
 Stats (km, gain...) are computed on the full-resolution track. The geometry is
@@ -24,13 +24,15 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-BUILD_VERSION = 2
+BUILD_VERSION = 3
 TOLERANCE_M = float(os.environ.get("GPX_TOLERANCE_M", 5))  # simplification tolerance
 GAIN_THRESHOLD_M = 5  # hysteresis to ignore GPS altitude noise when summing gain/loss
 # A peak counts as reached if the track passes this close. Real summits were <= 43 m away
 # (one at 90 m, already marked by hand); passing-by false positives started at 49 m.
 PEAK_RADIUS_M = 45
 IGNORE_FILE = "peaks_ignore.json"   # peaks never to mark as reached, per kind
+# A trail page (…/hiking-trails/<slug>-<id>), not a user profile (…/wikiloc/user.do?id=…)
+WIKILOC_TRAIL_RE = re.compile(r"^https?://(?:[\w-]+\.)?wikiloc\.com/[\w-]+-trails/[^?#]+-\d+$")
 
 # kind, file, JS variable, automatic tags (the 100 Cims "essencial" tag is added separately)
 PEAK_SOURCES = [
@@ -124,8 +126,18 @@ def _child_text(el, name):
     return None
 
 
+def wikiloc_link(root):
+    """First Wikiloc trail URL in any <link href> of the GPX, or None."""
+    for el in root.iter():
+        if _local(el.tag) == "link":
+            href = (el.get("href") or "").strip()
+            if WIKILOC_TRAIL_RE.match(href):
+                return href
+    return None
+
+
 def parse_gpx(path):
-    """Return (name, first_time, [segments]) where a segment is [(lat, lon, ele|None)]."""
+    """Return (name, first_time, [segments], wikiloc_url) where a segment is [(lat, lon, ele|None)]."""
     root = ET.parse(path).getroot()
     lines, name, first_time = [], None, None
 
@@ -161,7 +173,7 @@ def parse_gpx(path):
     if meta is not None:
         name = name or _child_text(meta, "name")
         first_time = first_time or _child_text(meta, "time")
-    return name, first_time, lines
+    return name, first_time, lines, wikiloc_link(root)
 
 
 def haversine(a, b):
@@ -231,7 +243,7 @@ def simplify(line, tol):
 
 
 def build_entry(track, path, digest, peaks):
-    name, first_time, lines = parse_gpx(path)
+    name, first_time, lines, wikiloc = parse_gpx(path)
     found = reached_peaks(lines, peaks)
     auto_tags = []
     for _, _, tags in found:
@@ -241,6 +253,7 @@ def build_entry(track, path, digest, peaks):
         "name": name or os.path.splitext(os.path.basename(track["file"]))[0].replace("_", " "),
         "date": first_time[:10] if first_time else None,
         **stats(lines),
+        "wikiloc": wikiloc,
         "peaks": [[kind, peak_name] for kind, peak_name, _ in found],
         "auto_tags": auto_tags,
         "lines": [
