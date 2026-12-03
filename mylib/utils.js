@@ -285,13 +285,20 @@ function addRightClickPopup(map) {
 
         const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
         const streetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
+        // Same "trails passing near this point" search as the peak and GC popups
+        const wikilocUrl = generateWikilocURL(e.latlng.lat, e.latlng.lng);
 
         const popupContent = `
             <div style="font-size:14px;">
                 <b>Coordinates:</b><br>
                 ${lat}, ${lng}<br><br>
                 <a href="${googleMapsUrl}" target="_blank">🌍 Open in Google Maps</a><br>
-                <a href="${streetViewUrl}" target="_blank">🚶 Open in Street View</a>
+                <a href="${streetViewUrl}" target="_blank">🚶 Open in Street View</a><br><br>
+                <center>
+                    <a href="${wikilocUrl}" target="_blank" title="Rutes de Wikiloc que passen a prop">
+                        <img src="https://sc.wklcdn.com/wikiloc/assets/styles/images/logo/wikiloc_logo.svg?v=3.0" alt="Search on Wikiloc" width="50em">
+                    </a>
+                </center>
             </div>
         `;
 
