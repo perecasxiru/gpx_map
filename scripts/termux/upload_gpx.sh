@@ -7,6 +7,7 @@
 #
 # For each new track a dialog asks its type (Caminada, Travessa...). This needs the
 # Termux:API app + `pkg install termux-api`; without it every track gets the default.
+# With the package but not the app, each dialog waits 60 s and then uses the default.
 # Peak tags (100Cims, Sostres, 3000s) are detected automatically by newtrack.py.
 #
 # Only the GPX files need to reach GitHub: the "Register new tracks" Action
@@ -33,7 +34,8 @@ ask_type() {
         echo "$DEFAULT_TYPE"
         return
     fi
-    result=$(termux-dialog radio -t "Tipus: ${name%.*}" -v "$TYPES" 2>/dev/null || true)
+    # termux-dialog waits forever when the Termux:API app is missing: give up after 60 s.
+    result=$(timeout 60 termux-dialog radio -t "Tipus: ${name%.*}" -v "$TYPES" 2>/dev/null || true)
     python -c '
 import json, sys
 try:
