@@ -2578,5 +2578,11 @@ let tracks = [
         "tags": [
             "Tipus-Caminada"
         ]
+    },
+    {
+        "file": "tracks/Corral_Nou_-_Roc_del_Cogull\u00f3_-_el_Cogull\u00f3_de_Cabra.gpx",
+        "tags": [
+            "Tipus-Caminada"
+        ]
     }
 ];
