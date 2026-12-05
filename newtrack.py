@@ -12,7 +12,11 @@ Runs locally, in Termux, or in the GitHub Action (.github/workflows/register-tra
 Options (used by scripts/termux/upload_gpx.sh):
   --tags NAME.gpx=Tipus-Travessa[,Other-Tag]   tags for a newly added file (repeatable)
   --types                                      print the known "Tipus" values, one per line, and exit
+  --confirm-reached                            for each new track, ask in a Termux dialog which nearby peaks
+                                               and old GCs were really reached (scripts/confirm_reached.py)
 Peak tags (100Cims, Sostres, 3000s) are added automatically by the build; no need to pass them.
+A track may carry its own "peaks": [[kind, name], ...] (set by --confirm-reached); the build then
+uses that list instead of detecting the peaks automatically.
 """
 import argparse
 import json
@@ -55,6 +59,8 @@ def parse_args():
     parser.add_argument("--tags", action="append", default=[], metavar="NAME.gpx=TAG[,TAG]",
                         help="tags for a newly added GPX file (repeatable)")
     parser.add_argument("--types", action="store_true", help="print known Tipus values and exit")
+    parser.add_argument("--confirm-reached", action="store_true",
+                        help="ask which nearby peaks / old GCs each new track reached (Termux dialog)")
     args = parser.parse_args()
     tags_for = {}
     for item in args.tags:
@@ -90,13 +96,23 @@ def main():
     for f in removed:
         print(f"- {f}")
 
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    if args.confirm_reached and added:
+        from confirm_reached import confirm_track
+        added_set = set(added)
+        for track in kept:
+            if track["file"] in added_set:
+                try:
+                    confirm_track(track)
+                except Exception as e:   # never lose the upload over the optional dialog
+                    print(f"! could not confirm peaks for {track['file']}: {e}", file=sys.stderr)
+
     if added or removed:
         save_tracks(kept)
         print(f"tracks_info.js updated: {len(added)} added, {len(removed)} removed, {len(kept)} total.")
     else:
         print(f"tracks_info.js already up to date ({len(kept)} tracks).")
 
-    sys.path.insert(0, os.path.join(ROOT, "scripts"))
     from build_tracks import build
     build(kept)
 

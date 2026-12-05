@@ -9,7 +9,8 @@ simplified with Douglas-Peucker, which looks the same on the map and is plenty
 for the elevation chart. The original GPX stays in tracks/ for download.
 
 Peaks: every 100 Cims / sostre / 3000 (except those in peaks_ignore.json) within PEAK_RADIUS_M of the full-resolution
-track is stored in the track's "peaks", adds automatic tags (100Cims-*, Sostres-Tots,
+track is stored in the track's "peaks" (unless tracks_info.js gives the track its own "peaks": the ones confirmed by
+hand when uploading, see confirm_reached.py), adds automatic tags (100Cims-*, Sostres-Tots,
 3000s-Tots) on top of the manual ones from tracks_info.js, and is listed in the
 top-level "reached" so the map marks it as done. The *_info.js files are only read.
 
@@ -57,7 +58,7 @@ def load_js_array(path, var):
     return json.loads(text)
 
 
-def load_peaks():
+def load_peaks(include_ignored=False):
     """Return (peaks, sha1 of the peak files). peaks: [(kind, name, lat, lon, tags)]."""
     peaks, digest = [], hashlib.sha1()
     ignore = {}
@@ -72,7 +73,7 @@ def load_peaks():
         with open(path, "rb") as f:
             digest.update(f.read())
         for p in load_js_array(path, var):
-            if p["nom"] in ignore.get(kind, ()):
+            if not include_ignored and p["nom"] in ignore.get(kind, ()):
                 continue
             extra = []
             if kind == "100cims":
@@ -93,22 +94,29 @@ def _segment_distance(lat0, lon0, a, b):
     return math.hypot(ax + t * dx, ay + t * dy)
 
 
-def reached_peaks(lines, peaks):
-    """Peaks within PEAK_RADIUS_M of the track, as [(kind, name, tags)]."""
+def near(lines, points, radius):
+    """[(item, metres)] for each (lat, lon, item) in points within radius of the track, in input order."""
     pts = [p for line in lines for p in line]
     if not pts:
         return []
-    margin = PEAK_RADIUS_M / 111_000 * 2   # degrees, generous for longitude too
+    margin = radius / 111_000 * 2   # degrees, generous for longitude too
     lat_min, lat_max = min(p[0] for p in pts) - margin, max(p[0] for p in pts) + margin
     lon_min, lon_max = min(p[1] for p in pts) - margin, max(p[1] for p in pts) + margin
     found = []
-    for kind, name, lat, lon, tags in peaks:
+    for lat, lon, item in points:
         if not (lat_min <= lat <= lat_max and lon_min <= lon <= lon_max):
             continue
-        if any(_segment_distance(lat, lon, line[i], line[i + 1]) <= PEAK_RADIUS_M
-               for line in lines for i in range(len(line) - 1)):
-            found.append((kind, name, tags))
+        d = min((_segment_distance(lat, lon, line[i], line[i + 1])
+                 for line in lines for i in range(len(line) - 1)), default=None)
+        if d is not None and d <= radius:
+            found.append((item, d))
     return found
+
+
+def reached_peaks(lines, peaks):
+    """Peaks within PEAK_RADIUS_M of the track, as [(kind, name, tags)]."""
+    points = [(lat, lon, (kind, name, tags)) for kind, name, lat, lon, tags in peaks]
+    return [item for item, _ in near(lines, points, PEAK_RADIUS_M)]
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_FILE = os.path.join(ROOT, "tracks_data.json")
@@ -272,7 +280,8 @@ def load_existing(peaks_sha):
             data = json.load(f)
         if (data.get("version") == BUILD_VERSION and data.get("tolerance_m") == TOLERANCE_M
                 and data.get("peaks_sha1") == peaks_sha):
-            return {t["file"]: t for t in data["tracks"]}
+            # Tracks with hand-picked peaks don't hold the automatic result: always re-parse them.
+            return {t["file"]: t for t in data["tracks"] if not t.get("peaks_manual")}
     except (OSError, ValueError, KeyError):
         pass
     return {}
@@ -281,6 +290,7 @@ def load_existing(peaks_sha):
 def build(tracks):
     """tracks: list of {"file", "tags"} from tracks_info.js. Returns True if the file changed."""
     peaks, peaks_sha = load_peaks()
+    peak_tags = {(kind, name): tags for kind, name, _, _, tags in load_peaks(include_ignored=True)[0]}
     cache = load_existing(peaks_sha)
     out, parsed = [], 0
     reached = {kind: {} for kind, *_ in PEAK_SOURCES}
@@ -297,6 +307,16 @@ def build(tracks):
                 print(f"! skipping {track['file']}: {e}", file=sys.stderr)
                 continue
             parsed += 1
+        if "peaks" in track:
+            # Confirmed by hand when uploading: replaces the automatic detection (also an empty list).
+            unknown = [p for p in track["peaks"] if tuple(p) not in peak_tags]
+            if unknown:
+                print(f"! {track['file']}: unknown peaks in tracks_info.js: {unknown}", file=sys.stderr)
+            found = [list(p) for p in track["peaks"] if tuple(p) in peak_tags]
+            auto_tags = []
+            for p in found:
+                auto_tags += [t for t in peak_tags[tuple(p)] if t not in auto_tags]
+            entry = {**entry, "peaks": found, "auto_tags": auto_tags, "peaks_manual": True}
         # Manual tags from tracks_info.js first, then the automatic peak tags.
         tags = list(track["tags"]) + [t for t in entry["auto_tags"] if t not in track["tags"]]
         out.append({**entry, "tags": tags})

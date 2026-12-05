@@ -8,7 +8,9 @@
 # For each new track a dialog asks its type (Caminada, Travessa...). This needs the
 # Termux:API app + `pkg install termux-api`; without it every track gets the default.
 # With the package but not the app, each dialog waits 60 s and then uses the default.
-# Peak tags (100Cims, Sostres, 3000s) are detected automatically by newtrack.py.
+# Then a checkbox dialog lists the peaks and the not-found old GCs within 150 m of the
+# track: tick the ones really reached (see scripts/confirm_reached.py). No answer within
+# 60 s: peaks are detected automatically (45 m) and no GC is marked.
 #
 # Only the GPX files need to reach GitHub: the "Register new tracks" Action
 # updates tracks_info.js and tracks_data.json if this script couldn't. Running
@@ -76,10 +78,10 @@ for f in "${files[@]}"; do
 done
 
 # 4. Register them and detect peaks (optional; the GitHub Action does it otherwise, with default tags).
-python newtrack.py "${tag_args[@]}" || echo "newtrack.py failed; the GitHub Action will register the tracks."
+python newtrack.py --confirm-reached "${tag_args[@]}" || echo "newtrack.py failed; the GitHub Action will register the tracks."
 
 # 5. Commit only the tracks and the generated files, then push.
-git add tracks/ tracks_info.js tracks_data.json
+git add tracks/ tracks_info.js tracks_data.json gc_olds_info.js
 git commit -m "Auto: new GPX upload via Termux (${#files[@]} track(s))"
 if git push; then
     notify "Uploaded ${#files[@]} track(s)"
