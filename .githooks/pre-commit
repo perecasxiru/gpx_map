@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Git pre-commit hook (enable once per clone: git config core.hooksPath .githooks)
+#
+# 1. Refuses commits that include the private bolets files.
+# 2. If bolets.json changed, re-encrypts bolets.enc (password from .bolets_password)
+#    and adds it to the commit. Never blocks a commit for this: it only warns.
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 0
+
+staged=$(git diff --cached --name-only)
+if grep -qx -e 'bolets.json' -e '.bolets_password' <<<"$staged"; then
+    echo "pre-commit: bolets.json / .bolets_password must never be committed (the repo is public)." >&2
+    echo "            Unstage it with: git restore --staged bolets.json .bolets_password" >&2
+    exit 1
+fi
+
+[[ -f bolets.json && -f .bolets_password ]] || exit 0
+
+# IDEs often start git without the shell's PATH: look for node in the usual places too.
+node=$(command -v node || true)
+for candidate in /opt/homebrew/opt/node@20/bin/node /opt/homebrew/bin/node /usr/local/bin/node; do
+    [[ -n "$node" ]] && break
+    [[ -x "$candidate" ]] && node=$candidate
+done
+if [[ -z "$node" ]]; then
+    echo "pre-commit: node not found, bolets.enc not updated." >&2
+    exit 0
+fi
+
+if ! "$node" scripts/bolets_encrypt.mjs --if-changed </dev/null; then
+    echo "pre-commit: could not encrypt bolets.json (see above); committing without it." >&2
+    exit 0
+fi
+if [[ -n "$(git status --porcelain -- bolets.enc)" ]]; then
+    git add bolets.enc
+    echo "pre-commit: bolets.enc updated and added to this commit."
+fi
+exit 0
