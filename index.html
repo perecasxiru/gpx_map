@@ -39,6 +39,7 @@
 	<script src="mylib/colors.js"></script>
 	<script src="mylib/stats.js"></script>
 	<script src="mylib/share.js"></script>
+	<script src="mylib/bolets.js"></script>
 	<link rel="stylesheet" href="mylib/track_list.css">
 
 
@@ -244,6 +245,7 @@
 			downloadGPX(map, routes);
 			initShareLinks(routes);     // after downloadGPX, so a shared track's summary gets its buttons
 			addRightClickPopup(map);
+			initBolets(map);           // private layer: only with #bolets or a remembered password
 
 		});
 

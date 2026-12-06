@@ -6,3 +6,5 @@ __pycache__/
 !tracks/*.gpx
 node_modules/
 dist/
+# Plain bolets spots: only the encrypted bolets.enc is committed (scripts/bolets_encrypt.mjs)
+bolets.json
