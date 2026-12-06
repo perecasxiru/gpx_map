@@ -127,7 +127,7 @@ L.Control.Bolets = L.Control.extend({
         }
     },
 
-    unlock: async function(password) {
+    unlock: async function(password, quiet = false) {
         let enc, spots;
         try {
             const res = await fetch(BOLETS_FILE, { cache: 'no-cache' });
@@ -155,11 +155,13 @@ L.Control.Bolets = L.Control.extend({
                 .bindPopup(boletPopup(s))));
         this._layer.addTo(this._map);
         this._sync();
-        showToast(`${spots.length} ${spots.length === 1 ? 'lloc' : 'llocs'} de bolets`);
+        if (!quiet) showToast(`${spots.length} ${spots.length === 1 ? 'lloc' : 'llocs'} de bolets`);
     },
 
     _sync: function() {
-        L.DomUtil[this._map.hasLayer(this._layer) ? 'addClass' : 'removeClass'](this._button, 'active');
+        const visible = this._map.hasLayer(this._layer);
+        L.DomUtil[visible ? 'addClass' : 'removeClass'](this._button, 'active');
+        savePref('boletsVisible', visible ? '1' : '0');   // shown again on the next visit
     },
 });
 
@@ -180,5 +182,8 @@ function initBolets(map) {
     // Typing #bolets after the address of an open page doesn't reload it.
     window.addEventListener('hashchange', fromHash);
     if (location.hash.match(/[#&]bolets/)) fromHash();
-    else if (boletsStored()) boletsControl = new L.Control.Bolets().addTo(map);   // invisible for everyone else
+    else if (boletsStored()) {   // invisible for everyone else
+        boletsControl = new L.Control.Bolets().addTo(map);
+        if (loadPref('boletsVisible', '0') === '1') boletsControl.unlock(boletsStored(), true);
+    }
 }
