@@ -2,9 +2,10 @@
 // (scripts/bolets_encrypt.mjs); they are decrypted here, in the browser, and the password
 // never leaves the device.
 //
-// The 🍄 button is hidden until this device knows about the layer: open the map once with
-// #bolets (asks the password) or #bolets=<password>. The password is then remembered on this
-// device; a wrong or changed password is forgotten and asked again.
+// The "Bolets" row (right-hand layers panel, "Altres") is hidden until this device knows about
+// the layer: open the map once with #bolets (asks the password) or #bolets=<password>. The
+// password is then remembered on this device; a wrong or changed password is forgotten and
+// asked again.
 
 const BOLETS_FILE = 'bolets.enc';
 const BOLETS_KEY = 'boletsPassword';
@@ -78,52 +79,60 @@ function boletPopup(s) {
     return `<div style="text-align: center">${lines.filter(Boolean).join('<br>')}</div>`;
 }
 
-L.Control.Bolets = L.Control.extend({
-    options: { position: 'topleft' },
+// "🍄 Bolets" row in the "Altres" section of the right-hand layers panel (utils.js), only
+// on devices that know the password. The password box sits under the row: a form, not
+// window.prompt(), which browsers silently block in background tabs and editor previews.
+const Bolets = {
+    map: null,
+    control: null,
+    layer: null,
+    row: null,
 
-    onAdd: function(map) {
-        const c = L.DomUtil.create('div', 'leaflet-bar bolets-control');
-        // A form inside the control, not window.prompt(): browsers silently block prompts
-        // in background tabs, in editor previews and with some privacy settings.
-        c.innerHTML = `
-            <a href="#" title="Bolets" role="button">🍄</a>
-            <form class="bolets-form">
+    addRow: function() {
+        if (this.row) return;
+        this.row = addExtraLayerRow(this.control, {
+            html: `<span>${BOLETS_PIN}</span> Bolets`,
+            checked: false,
+            onChange: on => on ? this.show() : this.hide(),
+        });
+        this.row.label.insertAdjacentHTML('afterend', `
+            <form class="bolets-form" hidden>
                 <input type="password" placeholder="Contrasenya" autocomplete="current-password">
                 <button type="submit">OK</button>
-            </form>`;
-        L.DomEvent.disableClickPropagation(c);
-        L.DomEvent.disableScrollPropagation(c);
-        this._container = c;
-        this._button = c.querySelector('a');
-        this._form = c.querySelector('form');
-        this._input = c.querySelector('input');
-        this._button.addEventListener('click', e => { e.preventDefault(); this.toggle(); });
-        this._form.addEventListener('submit', e => {
+            </form>`);
+        this.form = this.row.label.nextElementSibling;
+        this.input = this.form.querySelector('input');
+        this.form.addEventListener('submit', e => {
             e.preventDefault();
-            if (this._input.value) this.unlock(this._input.value);
+            if (this.input.value) this.unlock(this.input.value);
         });
-        this._input.addEventListener('keydown', e => { if (e.key === 'Escape') this._askPassword(false); });
-        this._layer = null;
-        return c;
+        this.input.addEventListener('keydown', e => { if (e.key === 'Escape') this.askPassword(false); });
     },
 
-    toggle: function() {
-        if (this._layer) {
-            if (this._map.hasLayer(this._layer)) this._map.removeLayer(this._layer);
-            else this._layer.addTo(this._map);
-            this._sync();
+    show: function() {
+        if (this.layer) {
+            this.layer.addTo(this.map);
+            this.sync();
         } else if (boletsStored()) {
             this.unlock(boletsStored());
         } else {
-            this._askPassword(!L.DomUtil.hasClass(this._container, 'asking'));
+            this.row.checkbox.checked = false;   // checked once the password is right
+            this.askPassword(true);
         }
     },
 
-    _askPassword: function(show) {
-        L.DomUtil[show ? 'addClass' : 'removeClass'](this._container, 'asking');
+    hide: function() {
+        if (this.layer) this.map.removeLayer(this.layer);
+        this.askPassword(false);
+        this.sync();
+    },
+
+    askPassword: function(show) {
+        this.form.hidden = !show;
         if (show) {
-            this._input.value = '';
-            this._input.focus();
+            this.control.expand();
+            this.input.value = '';
+            this.input.focus();
         }
     },
 
@@ -135,6 +144,7 @@ L.Control.Bolets = L.Control.extend({
             enc = await res.json();
         } catch (e) {
             showToast('No es poden carregar els bolets');   // offline or no file: keep the password
+            this.sync();
             return;
         }
         try {
@@ -142,32 +152,34 @@ L.Control.Bolets = L.Control.extend({
         } catch (e) {
             boletsStore(null);   // wrong (or changed) password: forget it and ask again
             showToast('Contrasenya incorrecta');
-            this._askPassword(true);
+            this.askPassword(true);
+            this.sync();
             return;
         }
         boletsStore(password);
-        this._askPassword(false);
-        if (this._layer) this._map.removeLayer(this._layer);
-        this._layer = L.layerGroup(spots.map(s =>
+        this.askPassword(false);
+        if (this.layer) this.map.removeLayer(this.layer);
+        this.layer = L.layerGroup(spots.map(s =>
             L.marker([Number(s.lat), Number(s.lon)], { icon: BOLETS_ICON })
                 .bindTooltip(escapeHtml(boletLabel(s)) + (boletDates(s) ? ` · ${escapeHtml(boletDates(s))}` : '')
                     + (s.diversos_anys ? ' · diversos anys' : ''))
                 .bindPopup(boletPopup(s))));
-        this._layer.addTo(this._map);
-        this._sync();
+        this.layer.addTo(this.map);
+        this.sync();
         if (!quiet) showToast(`${spots.length} ${spots.length === 1 ? 'lloc' : 'llocs'} de bolets`);
     },
 
-    _sync: function() {
-        const visible = this._map.hasLayer(this._layer);
-        L.DomUtil[visible ? 'addClass' : 'removeClass'](this._button, 'active');
+    sync: function() {
+        const visible = !!this.layer && this.map.hasLayer(this.layer);
+        this.row.checkbox.checked = visible;
         savePref('boletsVisible', visible ? '1' : '0');   // shown again on the next visit
     },
-});
+};
 
-let boletsControl = null;
-
-function initBolets(map) {
+// control: the right-hand layers panel (peaks, GCs...), where the "Bolets" row goes.
+function initBolets(map, control) {
+    Bolets.map = map;
+    Bolets.control = control;
     // #bolets (asks the password) or #bolets=<password>; the part after # is never sent to the server.
     const fromHash = () => {
         const m = location.hash.match(/[#&]bolets(?:=([^&]*))?/);
@@ -175,15 +187,15 @@ function initBolets(map) {
         // Take it out of the address bar (and of what gets shared) right away.
         history.replaceState(null, '', location.pathname + location.search +
             location.hash.replace(/[#&]bolets(=[^&]*)?/, '').replace(/^&/, '#'));
-        if (!boletsControl) boletsControl = new L.Control.Bolets().addTo(map);
-        if (m[1]) boletsControl.unlock(decodeURIComponent(m[1]));
-        else boletsControl.toggle();   // remembered password: show; otherwise: password box
+        Bolets.addRow();
+        if (m[1]) Bolets.unlock(decodeURIComponent(m[1]));
+        else Bolets.show();   // remembered password: show; otherwise: password box
     };
     // Typing #bolets after the address of an open page doesn't reload it.
     window.addEventListener('hashchange', fromHash);
     if (location.hash.match(/[#&]bolets/)) fromHash();
     else if (boletsStored()) {   // invisible for everyone else
-        boletsControl = new L.Control.Bolets().addTo(map);
-        if (loadPref('boletsVisible', '0') === '1') boletsControl.unlock(boletsStored(), true);
+        Bolets.addRow();
+        if (loadPref('boletsVisible', '0') === '1') Bolets.unlock(boletsStored(), true);
     }
 }

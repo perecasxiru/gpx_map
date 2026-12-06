@@ -64,6 +64,73 @@
     cursor: pointer;
 }
 
+/* Tag chips (mylib/track_list.js): OR inside a row, AND across rows */
+.track-list-tags {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 8px;
+    border-bottom: 1px solid #eee;
+}
+
+.track-list-tag-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.track-list-tag-type {
+    width: 58px;
+    color: #777;
+    font-size: 11px;
+}
+
+.track-list-tag {
+    padding: 2px 8px;
+    border: 1px solid #ccc;
+    border-radius: 12px;
+    background: #fff;
+    color: #333;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.track-list-tag span {
+    color: #999;
+    font-size: 10px;
+}
+
+.track-list-tag.active {
+    border-color: #0f7c80;
+    background: #0f7c80;
+    color: #fff;
+}
+
+.track-list-tag.active span {
+    color: #d6f0f1;
+}
+
+.track-list-clear {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #0f7c80;
+    font-size: 12px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.track-list-clear[hidden] {
+    display: none;
+}
+
+/* The list button while a filter hides tracks */
+.track-list.filtered .track-list-toggle {
+    background: #ffe9c7;
+}
+
 .track-list-summary {
     padding: 6px 10px;
     border-bottom: 1px solid #eee;
@@ -438,41 +505,25 @@
 }
 
 /* Private bolets layer (mylib/bolets.js) */
-.bolets-control a {
-    font-size: 16px;
-    line-height: 30px;
-    text-align: center;
-    text-decoration: none;
-}
-
-.bolets-control a.active {
-    background: #ffe9c7;
-}
-
 .bolet-marker svg {
     width: 100%;
     height: 100%;
     filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
 }
 
-.bolets-control {
-    display: flex;
-    background: #fff;
-}
-
+/* "Altres" rows in the right-hand layers panel: rutes, bolets (utils.js) */
 .bolets-form {
-    display: none;
-    align-items: center;
+    display: flex;
     gap: 4px;
-    padding: 0 4px;
+    margin: 2px 0 4px 20px;
 }
 
-.bolets-control.asking .bolets-form {
-    display: flex;
+.bolets-form[hidden] {
+    display: none;
 }
 
 .bolets-form input {
-    width: 150px;
+    width: 130px;
     padding: 3px 6px;
     border: 1px solid #ccc;
     border-radius: 4px;
@@ -485,17 +536,4 @@
     border-radius: 4px;
     background: #f4f4f4;
     cursor: pointer;
-}
-
-/* Show / hide all tracks (mylib/track_list.js) */
-.tracks-toggle a {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-}
-
-.tracks-toggle a.active {
-    background: #ffe9c7;
 }

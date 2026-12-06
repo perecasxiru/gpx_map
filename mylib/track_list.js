@@ -1,4 +1,4 @@
-// Track filtering (tag filter + text search) and the searchable track list panel.
+// Track filtering (tag chips + text search) and the searchable track list panel.
 // Both the map and the list use the same state, so they always show the same tracks.
 
 const trackFilterState = { tags: [], query: '' };
@@ -60,6 +60,10 @@ function setRouteVisible(route, visible) {
     else if (!visible && group.hasLayer(route)) group.removeLayer(route);
 }
 
+function trackFiltersActive() {
+    return trackFilterState.tags.length > 0 || trackFilterState.query.trim() !== '';
+}
+
 function applyTrackFilters() {
     const words = normalizeText(trackFilterState.query).split(/\s+/).filter(Boolean);
     for (const route of allRoutes()) {
@@ -69,6 +73,7 @@ function applyTrackFilters() {
         setRouteVisible(route, route._visible);
     }
     refreshTrackPanels();
+    if (trackListControl) trackListControl.updateIndicator();
 }
 
 function refreshTrackPanels() {
@@ -108,6 +113,7 @@ L.Control.TrackList = L.Control.extend({
                     </select>
                     <button class="track-list-close" type="button" title="Tanca">&times;</button>
                 </div>
+                <div class="track-list-tags"></div>
                 <div class="track-list-summary"></div>
                 <ul class="track-list-items"></ul>
             </div>`;
@@ -120,6 +126,12 @@ L.Control.TrackList = L.Control.extend({
         this._sort = c.querySelector('.track-list-sort');
         this._summary = c.querySelector('.track-list-summary');
         this._list = c.querySelector('.track-list-items');
+        this._tags = c.querySelector('.track-list-tags');
+        this._tags.addEventListener('click', e => {
+            const chip = e.target.closest('[data-tag]');
+            if (chip) this._toggleTag(chip.dataset.tag);
+            else if (e.target.closest('.track-list-clear')) this._clearFilters();
+        });
 
         c.querySelector('.track-list-toggle').addEventListener('click', e => { e.preventDefault(); this.open(); });
         c.querySelector('.track-list-close').addEventListener('click', () => this.close());
@@ -151,6 +163,55 @@ L.Control.TrackList = L.Control.extend({
 
         routes.on('selection_changed', () => this._markActive());
         return c;
+    },
+
+    // Tag chips, one row per tag group ("Tipus", "100Cims"...): OR inside a row, AND across rows.
+    setTags: function(uniqueTags) {
+        const counts = {};
+        for (const route of allRoutes())
+            for (const tag of route.tags || []) counts[tag] = (counts[tag] || 0) + 1;
+        this._tags.innerHTML = Object.entries(uniqueTags).map(([type, values]) => `
+            <div class="track-list-tag-group">
+                <span class="track-list-tag-type">${escapeHtml(type)}</span>
+                ${[...values].map(value => {
+                    const tag = `${type}-${value}`;
+                    return `<button type="button" class="track-list-tag" data-tag="${escapeHtml(tag)}">${escapeHtml(value)}` +
+                        ` <span>${counts[tag] || 0}</span></button>`;
+                }).join('')}
+            </div>`).join('') +
+            '<button type="button" class="track-list-clear" hidden>Treu els filtres</button>';
+        this._syncTags();
+    },
+
+    _toggleTag: function(tag) {
+        const tags = trackFilterState.tags;
+        trackFilterState.tags = tags.includes(tag) ? tags.filter(t => t !== tag) : [...tags, tag];
+        saveWithExpiry('trackTags', trackFilterState.tags);   // kept for an hour, like before
+        this._syncTags();
+        applyTrackFilters();
+    },
+
+    _clearFilters: function() {
+        trackFilterState.tags = [];
+        trackFilterState.query = '';
+        this._search.value = '';
+        saveWithExpiry('trackTags', []);
+        this._syncTags();
+        applyTrackFilters();
+    },
+
+    _syncTags: function() {
+        this._tags.querySelectorAll('[data-tag]').forEach(chip =>
+            chip.classList.toggle('active', trackFilterState.tags.includes(chip.dataset.tag)));
+        this._tags.querySelector('.track-list-clear').hidden = !trackFiltersActive();
+    },
+
+    // The list button is highlighted while a filter hides tracks, also when the panel is closed.
+    updateIndicator: function() {
+        const active = trackFiltersActive();
+        L.DomUtil[active ? 'addClass' : 'removeClass'](this._container, 'filtered');
+        const clear = this._tags.querySelector('.track-list-clear');
+        if (clear) clear.hidden = !active;
     },
 
     open: function() {
@@ -229,54 +290,40 @@ document.addEventListener('click', e => {
     selectRoute(route);
 });
 
-function addTrackList(map) {
+// uniqueTags: { type: Set(values) } from every track's tags (handleRouteLoaded in utils.js)
+function addTrackList(map, uniqueTags) {
+    const known = new Set(Object.entries(uniqueTags).flatMap(([type, values]) => [...values].map(v => `${type}-${v}`)));
+    trackFilterState.tags = (loadWithExpiry('trackTags', []) || []).filter(tag => known.has(tag));
     trackListControl = new L.Control.TrackList().addTo(map);
+    trackListControl.setTags(uniqueTags);
     applyTrackFilters();
 }
 
 
-// Show / hide every track at once (the eye button), remembered on this device.
-const EYE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-const EYE_OFF_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7c2 0 3.8.7 5.2 1.6M22 12s-3.5 7-10 7c-2 0-3.8-.7-5.2-1.6"/><path d="M9.9 14.1a3 3 0 0 1 4.2-4.2"/><path d="M3 3l18 18"/></svg>';
-let tracksToggleControl = null;
+// Show / hide every track at once: "Rutes" row in the right-hand layers panel ("Altres",
+// utils.js), remembered on this device.
+const TRACKS_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#e0457b" stroke-width="3" stroke-linecap="round"><path d="M3 18c3-7 6-1 9-6s5-7 9-7"/></svg>';
+let tracksRow = null;
 
 function tracksHidden() {
     return !map.hasLayer(routes._layers);
 }
 
 function setTracksHidden(hidden) {
-    if (hidden === tracksHidden()) return;
-    if (hidden) map.removeLayer(routes._layers);
-    else map.addLayer(routes._layers);
-    savePref('tracksHidden', hidden ? '1' : '0');
-    if (tracksToggleControl) tracksToggleControl.update();
+    if (hidden !== tracksHidden()) {
+        if (hidden) map.removeLayer(routes._layers);
+        else map.addLayer(routes._layers);
+        savePref('tracksHidden', hidden ? '1' : '0');
+    }
+    if (tracksRow) tracksRow.checkbox.checked = !hidden;
 }
 
-L.Control.TracksToggle = L.Control.extend({
-    options: { position: 'topleft' },
-
-    onAdd: function() {
-        const c = L.DomUtil.create('div', 'leaflet-bar tracks-toggle');
-        c.innerHTML = '<a href="#" role="button"></a>';
-        L.DomEvent.disableClickPropagation(c);
-        this._button = c.querySelector('a');
-        this._button.addEventListener('click', e => {
-            e.preventDefault();
-            setTracksHidden(!tracksHidden());
-        });
-        return c;
-    },
-
-    update: function() {
-        const hidden = tracksHidden();
-        this._button.innerHTML = hidden ? EYE_OFF_ICON : EYE_ICON;
-        this._button.title = hidden ? 'Mostra les rutes' : 'Amaga les rutes';
-        L.DomUtil[hidden ? 'addClass' : 'removeClass'](this._button, 'active');
-    },
-});
-
-function addTracksToggle(map) {
-    tracksToggleControl = new L.Control.TracksToggle().addTo(map);
+// control: the right-hand layers panel (peaks, GCs...)
+function addTracksToggle(map, control) {
+    tracksRow = addExtraLayerRow(control, {
+        html: `<span>${TRACKS_ICON}</span> Rutes`,
+        checked: true,
+        onChange: on => setTracksHidden(!on),
+    });
     setTracksHidden(loadPref('tracksHidden', '0') === '1');
-    tracksToggleControl.update();
 }

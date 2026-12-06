@@ -46,26 +46,6 @@ function peakNames(meta) {
     return [...new Set(((meta && meta.peaks) || []).map(p => p[1]))];
 }
 
-function filterPathsByTags(selectedTags) {
-    // Matching rules live in track_list.js (OR inside a tag group, AND across groups).
-    trackFilterState.tags = selectedTags;
-    applyTrackFilters();
-}
-
-function updateTagFilterFromMap(tagLayers) {
-    const selectedTags = [];
-
-    if (typeof tagLayers === 'object' && tagLayers !== null) {
-        for (const [tag, layer] of Object.entries(tagLayers)) {
-            if (map.hasLayer(layer)) {
-                selectedTags.push(tag);
-            }
-        }
-    }
-
-    filterPathsByTags(selectedTags);
-}
-
 function getLabelText(checkbox) {
     const fullText = checkbox.parentElement.textContent.trim();
     return fullText.replace(/\s*\(.*?\)\s*$/, '').trim();
@@ -127,30 +107,28 @@ function styleOverlayLabels(labels) {
 }
 
 
-function createFilters(map, mapFilterLayerControl, uniqueTags){
-    const tagLayers = {};  // { [fullTag]: LayerGroup }
-    const groupedLayerControl = {}; // { [type]: { [value]: LayerGroup } }
+// "Altres" section at the bottom of the right-hand layers panel (rutes, bolets), styled like
+// the marker groups. Outside Leaflet's own overlays list, which Leaflet rebuilds (and would
+// drop these rows and the header style) whenever one of its layers changes.
+function extraLayersSection(control) {
+    if (control._extraSection) return control._extraSection;
+    const list = control.getContainer().querySelector('.leaflet-control-layers-list');
+    const section = L.DomUtil.create('div', 'extra-layers', list);
+    const header = L.DomUtil.create('label', '', section);
+    header.textContent = 'Altres-HEADER';
+    styleOverlayLabels([header]);
+    control._extraSection = section;
+    return section;
+}
 
-    // 1. Create one layer per tag, grouped by type
-    for (const [type, values] of Object.entries(uniqueTags)) {
-        groupedLayerControl[type] = {};
-        values.forEach(value => {
-            const fullTag = `${type}-${value}`;
-            const layer = L.layerGroup();
-            tagLayers[fullTag] = layer;
-            groupedLayerControl[type][value] = layer;
-        });
-    }
-
-    for (const [type, group] of Object.entries(groupedLayerControl)) {
-        mapFilterLayerControl._addLayer(L.layerGroup(), `${type}-HEADER`, true);  // or change label format
-        for (const [value, layer] of Object.entries(group)) {
-            mapFilterLayerControl._addLayer(layer, `${value}`, true);  // or change label format
-        }
-    }
-
-    map.on('overlayadd', () => updateTagFilterFromMap(tagLayers));
-    map.on('overlayremove', () => updateTagFilterFromMap(tagLayers));
+// One checkbox row; onChange(checked) is called when the user ticks or unticks it.
+function addExtraLayerRow(control, { html, checked, onChange }) {
+    const label = L.DomUtil.create('label', '', extraLayersSection(control));
+    label.innerHTML = `<span><input type="checkbox" class="extra-layer-selector"><span> ${html}</span></span>`;
+    const checkbox = label.querySelector('input');
+    checkbox.checked = !!checked;
+    checkbox.addEventListener('change', () => onChange(checkbox.checked));
+    return { label, checkbox };
 }
 
 const styleToggleButton = btn => {

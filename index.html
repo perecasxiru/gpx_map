@@ -203,25 +203,7 @@
 		// EVENT: All routes loaded
 		routes.on('loaded', function(e) {
 
-			var mapFilterLayerControl = L.control.layers({}, {}, {
-				position: 'topleft'
-			});
-
-			createFilters(map, mapFilterLayerControl, uniqueTags);
-			mapFilterLayerControl.addTo(map);
-
-			const labels = document.querySelectorAll('.leaflet-control-layers-overlays label');
-			styleOverlayLabels(labels);
-
-			// Style toggle buttons
-			const leftToggles = document.querySelectorAll('.leaflet-left .leaflet-control-layers-toggle');
-			if (leftToggles[1]) {
-				// Funnel icon: this control filters by tag (the track list has the text search)
-				leftToggles[1].style.backgroundImage = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23333' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M3 4h18l-7 8.5V19l-4 2v-8.5z'/%3E%3C/svg%3E\")";
-				leftToggles[1].title = 'Filtra per etiqueta';
-				styleToggleButton(leftToggles[1]);
-				leftToggles[1].style.backgroundSize = '60% 60%';
-			}
+			// Tag filters are chips in the track list panel (track_list.js)
 
 			const rightToggles = document.querySelectorAll('.leaflet-right .leaflet-control-layers-toggle');
 			if (rightToggles[0]) {
@@ -232,26 +214,21 @@
 
 			console.log('all routes loaded');
 
-			const group = document.getElementsByClassName('leaflet-top leaflet-left')[0];
-			const checkboxes = group.getElementsByClassName("leaflet-control-layers-selector");
-
-			customCheckoxes(checkboxes, 'selectedLayerLabels2');
-
 			// Each feature on its own: if one fails (e.g. a stale cached script right after a
 			// deploy), the others still load.
 			const safely = (name, init) => {
 				try { init(); } catch (err) { console.error(`${name} failed:`, err); }
 			};
-			safely('track list', () => addTrackList(map));
+			safely('track list', () => addTrackList(map, uniqueTags));   // with the tag chips
 			safely('stats', () => addTrackStats(map));
-			safely('tracks toggle', () => addTracksToggle(map));
+			safely('tracks toggle', () => addTracksToggle(map, markersControl));   // "Rutes" in the right-hand panel
 			safely('colors', () => initColors(map));
 
 			safely('upload', () => uploadGPX(map, routes));
 			safely('download', () => downloadGPX(map, routes));
 			safely('share', () => initShareLinks(routes));     // after downloadGPX, so a shared track's summary gets its buttons
 			safely('right click', () => addRightClickPopup(map));
-			safely('bolets', () => initBolets(map));           // private layer: only with #bolets or a remembered password
+			safely('bolets', () => initBolets(map, markersControl));   // private layer: only with #bolets or a remembered password
 
 		});
 
