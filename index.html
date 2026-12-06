@@ -237,15 +237,21 @@
 
 			customCheckoxes(checkboxes, 'selectedLayerLabels2');
 
-			addTrackList(map);
-			addTrackStats(map);
-			initColors(map);
+			// Each feature on its own: if one fails (e.g. a stale cached script right after a
+			// deploy), the others still load.
+			const safely = (name, init) => {
+				try { init(); } catch (err) { console.error(`${name} failed:`, err); }
+			};
+			safely('track list', () => addTrackList(map));
+			safely('stats', () => addTrackStats(map));
+			safely('tracks toggle', () => addTracksToggle(map));
+			safely('colors', () => initColors(map));
 
-			uploadGPX(map, routes);
-			downloadGPX(map, routes);
-			initShareLinks(routes);     // after downloadGPX, so a shared track's summary gets its buttons
-			addRightClickPopup(map);
-			initBolets(map);           // private layer: only with #bolets or a remembered password
+			safely('upload', () => uploadGPX(map, routes));
+			safely('download', () => downloadGPX(map, routes));
+			safely('share', () => initShareLinks(routes));     // after downloadGPX, so a shared track's summary gets its buttons
+			safely('right click', () => addRightClickPopup(map));
+			safely('bolets', () => initBolets(map));           // private layer: only with #bolets or a remembered password
 
 		});
 

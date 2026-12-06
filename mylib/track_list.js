@@ -77,6 +77,7 @@ function refreshTrackPanels() {
 }
 
 function selectRoute(route) {
+    setTracksHidden(false);   // opening a track (list, peak popup, shared link) shows the tracks again
     if (!route.isSelected()) routes.setSelection(route);
     route.eachLayer(layer => routes.highlight(route, layer));
     map.flyToBounds(route.getBounds(), { padding: [40, 40], maxZoom: 15, duration: 0.6 });
@@ -231,4 +232,51 @@ document.addEventListener('click', e => {
 function addTrackList(map) {
     trackListControl = new L.Control.TrackList().addTo(map);
     applyTrackFilters();
+}
+
+
+// Show / hide every track at once (the eye button), remembered on this device.
+const EYE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7c2 0 3.8.7 5.2 1.6M22 12s-3.5 7-10 7c-2 0-3.8-.7-5.2-1.6"/><path d="M9.9 14.1a3 3 0 0 1 4.2-4.2"/><path d="M3 3l18 18"/></svg>';
+let tracksToggleControl = null;
+
+function tracksHidden() {
+    return !map.hasLayer(routes._layers);
+}
+
+function setTracksHidden(hidden) {
+    if (hidden === tracksHidden()) return;
+    if (hidden) map.removeLayer(routes._layers);
+    else map.addLayer(routes._layers);
+    savePref('tracksHidden', hidden ? '1' : '0');
+    if (tracksToggleControl) tracksToggleControl.update();
+}
+
+L.Control.TracksToggle = L.Control.extend({
+    options: { position: 'topleft' },
+
+    onAdd: function() {
+        const c = L.DomUtil.create('div', 'leaflet-bar tracks-toggle');
+        c.innerHTML = '<a href="#" role="button"></a>';
+        L.DomEvent.disableClickPropagation(c);
+        this._button = c.querySelector('a');
+        this._button.addEventListener('click', e => {
+            e.preventDefault();
+            setTracksHidden(!tracksHidden());
+        });
+        return c;
+    },
+
+    update: function() {
+        const hidden = tracksHidden();
+        this._button.innerHTML = hidden ? EYE_OFF_ICON : EYE_ICON;
+        this._button.title = hidden ? 'Mostra les rutes' : 'Amaga les rutes';
+        L.DomUtil[hidden ? 'addClass' : 'removeClass'](this._button, 'active');
+    },
+});
+
+function addTracksToggle(map) {
+    tracksToggleControl = new L.Control.TracksToggle().addTo(map);
+    setTracksHidden(loadPref('tracksHidden', '0') === '1');
+    tracksToggleControl.update();
 }
