@@ -53,6 +53,11 @@ function boletKinds(s) {
     return [].concat(s.bolets || []).map(String).filter(Boolean);
 }
 
+// "data": "2021-10-10" or ["2020-10-10", "2021-10-10"], shown oldest first
+function boletDates(s) {
+    return [].concat(s.data || []).map(String).filter(Boolean).sort().map(formatDate).join(', ');
+}
+
 function boletLabel(s) {
     const kinds = boletKinds(s);
     return kinds.length ? kinds.join(', ') : (s.nom || 'Bolets');
@@ -64,7 +69,8 @@ function boletPopup(s) {
     const lines = [
         `<b>${escapeHtml(kinds.length ? kinds.join(', ') : 'Bolets')}</b>`,
         s.nom ? escapeHtml(s.nom) : '',
-        s.data ? `📅 ${escapeHtml(formatDate(s.data))}` : '',
+        boletDates(s) ? `📅 ${escapeHtml(boletDates(s))}` : '',
+        s.diversos_anys ? '🔁 Diversos anys' : '',
         s.nota ? `<i>${escapeHtml(s.nota)}</i>` : '',
         `${lat}, ${lon}`,
         `<a href="https://www.google.com/maps/search/?api=1&query=${lat},${lon}" target="_blank">🌍 Google Maps</a>`,
@@ -144,7 +150,8 @@ L.Control.Bolets = L.Control.extend({
         if (this._layer) this._map.removeLayer(this._layer);
         this._layer = L.layerGroup(spots.map(s =>
             L.marker([Number(s.lat), Number(s.lon)], { icon: BOLETS_ICON })
-                .bindTooltip(escapeHtml(boletLabel(s)) + (s.data ? ` · ${escapeHtml(formatDate(s.data))}` : ''))
+                .bindTooltip(escapeHtml(boletLabel(s)) + (boletDates(s) ? ` · ${escapeHtml(boletDates(s))}` : '')
+                    + (s.diversos_anys ? ' · diversos anys' : ''))
                 .bindPopup(boletPopup(s))));
         this._layer.addTo(this._map);
         this._sync();

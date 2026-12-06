@@ -12,9 +12,13 @@
 // bolets.json: a list of spots, like the GCs:
 //   [
 //     {"lat": 41.70123, "lon": 2.16789, "data": "2026-10-12", "bolets": ["rovellons", "fredolics"]},
-//     {"lat": 41.71, "lon": 2.17, "data": "2026-11-02", "bolets": "llenegues", "nom": "Font del Prat", "nota": "sota els pins"}
+//     {"lat": 41.71, "lon": 2.17, "data": "2026-11-02", "bolets": "llenegues", "nom": "Font del Prat", "nota": "sota els pins"},
+//     {"lat": 41.72, "lon": 2.18, "data": ["2020-10-10", "2021-10-10"], "bolets": ["rovellons"]},
+//     {"lat": 41.73, "lon": 2.19, "bolets": ["rovellons"], "diversos_anys": true}
 //   ]
-// lat and lon are required; data is yyyy-mm-dd; bolets is one kind or a list; nom and nota are optional.
+// lat and lon are required; data is yyyy-mm-dd, or a list of them; bolets is one kind or a list;
+// nom and nota are optional; diversos_anys: true for a spot that gives bolets several years when
+// you don't have the dates (shown as "Diversos anys").
 //
 // Encryption: PBKDF2-SHA256 (600 000 iterations) -> AES-256-GCM, with the same Web Crypto
 // API the browser uses to decrypt it (mylib/bolets.js). The repo is public: the strength
@@ -49,8 +53,11 @@ function validate(spots) {
         const lat = Number(s.lat), lon = Number(s.lon);
         if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180) || s.lat === '' || s.lon === '')
             throw new Error(`spot ${i + 1}: lat/lon missing or wrong`);
-        if (s.data !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(s.data))
-            throw new Error(`spot ${i + 1}: data must be yyyy-mm-dd, not "${s.data}"`);
+        for (const d of [].concat(s.data ?? []))
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(d))
+                throw new Error(`spot ${i + 1}: data must be yyyy-mm-dd (or a list of them), not "${d}"`);
+        if (s.diversos_anys !== undefined && typeof s.diversos_anys !== 'boolean')
+            throw new Error(`spot ${i + 1}: diversos_anys must be true or false`);
     });
 }
 
